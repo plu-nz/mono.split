@@ -59,16 +59,6 @@ export default function App() {
     updatePeople(draft.people.map(person => person.autoName ? { ...person, name: me } : person));
   });
 
-  // The content keeps exactly the dock's height free at the bottom, whatever the dock holds.
-  let dock: HTMLDivElement | undefined;
-  onSettled(() => {
-    if (!dock || typeof ResizeObserver === 'undefined') return;
-    const target = dock;
-    const observer = new ResizeObserver(() => document.documentElement.style.setProperty('--dock-height', `${target.offsetHeight}px`));
-    observer.observe(target);
-    return () => observer.disconnect();
-  });
-
   onSettled(() => {
     // Android can close the keyboard (back arrow) while the field keeps focus,
     // so the dock hides only while a text field is focused AND the visible
@@ -106,9 +96,11 @@ export default function App() {
         const saved = JSON.parse(raw) as { items?: unknown; people?: unknown; servicePercent?: unknown; serviceCents?: unknown; savedAt?: unknown };
         if (typeof saved.savedAt === 'number' && Date.now() - saved.savedAt < 7 * 24 * 60 * 60 * 1000 && Array.isArray(saved.items) && Array.isArray(saved.people)) {
           setRows(saved.items.filter(isBillItem));
-          if (Number.isSafeInteger(saved.servicePercent) && Number(saved.servicePercent) >= 0 && Number(saved.servicePercent) <= MAX_SERVICE_PERCENT) setServicePercent(Number(saved.servicePercent));
+          // A bill without items always starts at the default percentage.
+          if (draft.items.length === 0) setServicePercent(DEFAULT_SERVICE_PERCENT);
+          else if (Number.isSafeInteger(saved.servicePercent) && Number(saved.servicePercent) >= 0 && Number(saved.servicePercent) <= MAX_SERVICE_PERCENT) setServicePercent(Number(saved.servicePercent));
           // Drafts saved before the percentage kept the service as an amount.
-          else if (Number.isSafeInteger(saved.serviceCents)) setServicePercent(Math.min(MAX_SERVICE_PERCENT, servicePercent(Number(saved.serviceCents), subtotal(draft.items))));
+          else if (Number.isSafeInteger(saved.serviceCents) && Number(saved.serviceCents) > 0) setServicePercent(Math.min(MAX_SERVICE_PERCENT, servicePercent(Number(saved.serviceCents), subtotal(draft.items))));
           setParticipants(saved.people.filter(isParticipant).filter(person => person.name.trim()).map(person => person.autoName ? { ...person, name: t('Me') } : person));
         } else localStorage.removeItem(STORAGE_KEY);
       }
@@ -195,6 +187,8 @@ export default function App() {
 
   return <Theme class="app-shell" accent="green" shape="square">
     <a class="skip-link" href="#main">{t('Skip to content')}</a>
+    {/* Only this area scrolls; the dock below it takes its own space, so it can never cover content. */}
+    <div class="scroller">
     <header class="topbar"><a href="https://www.plu.nz/" class="brand" aria-label={t('PLUNZ home')}><svg class="brand-mark" viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" fill="#0f0f0f"/><path d="M32 6 21 23h8v9h6v-9h8Z" fill="#FAB387"/><path d="m32 58 11-17h-8v-9h-6v9h-8Z" fill="#89b4fa"/><path d="M6 32 23 21v8h9v6h-9v8Z" fill="#a6e3a1"/><path d="m58 32-17 11v-8h-9v-6h9v-8Z" fill="#f38ba8"/></svg><span>PLUNZ<span class="brand-dot">.</span></span></a><span class="product-tag">SPLIT / 01</span>
       <div class="header-actions"><label class="icon-button language-button" title={t('Language')}><GlobeIcon /><select aria-label={t('Language')} value={preference()} onChange={event => changeLanguage(event.currentTarget.value as Preference)}><option value="system">{t('System language')}</option><option value="en">English</option><option value="pt">Português</option><option value="es">Español</option></select></label><button type="button" class="icon-button text-icon-button" onClick={clear}><NewBillIcon /><span>{t('New bill')}</span></button></div></header>
     <div class="bill-summary" role="status" aria-live="off"><span>{t('Bill total')}</span><strong>{formatMoney(totals().totalCents)}</strong><span class="bill-meta"><span class="bill-counts">{items().length} {t(items().length === 1 ? 'item' : 'items')} · {people().length} {t(people().length === 1 ? 'person' : 'people')}</span><Show when={service() > 0}><span class="bill-service">{t('incl. service')} {formatMoney(service())}</span></Show></span></div>
@@ -215,7 +209,8 @@ export default function App() {
       <Show when={!storageAvailable()}><div class="footer-note"><p role="status">{t('This browser could not save your draft. Keep this page open until you finish.')}</p></div></Show>
 
     </main>
-    <div class={["bottom-dock", { typing: typing() }]} ref={el => (dock = el)}>
+    </div>
+    <div class={["bottom-dock", { typing: typing() }]} >
       <div class="action-bar" role="region" aria-label={t('Actions')}>
         <Show when={stage() === 'bill'}>
           <Show when={scanBusy()}><div class="dock-note scan-loading" role="status" aria-live="polite"><span class="scan-spinner" aria-hidden="true"/><span>{t('Reading receipt…')}</span></div></Show>
