@@ -1,6 +1,7 @@
 import { createEffect, createMemo, createSignal, For, Show, onSettled } from 'solid-js';
 import { Theme } from '@plunz/storybook';
 import { useLocale, type Preference } from './locale';
+import { detailedText, summaryText } from './summary';
 import { formatMoney, moneyFromDigits, splitBill, type BillItem, type Participant } from './core';
 
 type Stage = 'bill' | 'people' | 'split';
@@ -151,10 +152,10 @@ export default function App() {
     } catch (error) { setScanError(error instanceof Error ? error.message : 'Could not read this photo.'); }
     finally { setScanBusy(false); }
   };
-  const copy = async () => {
+  const copy = async (detailed: boolean) => {
     if (!isComplete()) return;
-    const lines = [`${t('Split bill')} — ${formatMoney(totals().totalCents)}`, ...(totals().serviceCents > 0 ? [`${t('Service charge')} ${formatMoney(totals().serviceCents)} ${t('split by what each person had')}`] : []), '', ...people().map(person => `${person.name.trim() || t('Person')}: ${formatMoney(totals().totals[person.id] ?? 0)}`)];
-    try { await navigator.clipboard.writeText(lines.join('\n')); setCopyStatus('Copied to clipboard.'); }
+    const text = detailed ? detailedText(items(), people(), totals(), t) : summaryText(people(), totals(), t);
+    try { await navigator.clipboard.writeText(text); setCopyStatus('Copied to clipboard.'); }
     catch { setCopyStatus('Copy is unavailable in this browser.'); }
   };
 
@@ -191,7 +192,7 @@ export default function App() {
         <Show when={stage() === 'people'}><div class="dock-row"><button type="button" class="dock-button primary" onClick={addPerson}><span aria-hidden="true">+</span><span>{t('Add a person')}</span></button></div></Show>
         <Show when={stage() === 'split'}>
           <p class={["dock-note", { incomplete: !isComplete() }]} role="status">{isComplete() ? t(copyStatus()) : `${totals().unassigned.length} ${totals().unassigned.length === 1 ? t('item still needs') : t('items still need')} ${t('a person. Assign every item to finish the split.')}`}</p>
-          <div class="dock-row"><button type="button" class="dock-button primary" disabled={!isComplete()} onClick={() => void copy()}><span>{t('Copy result')}</span><span aria-hidden="true">↗</span></button></div>
+          <div class="dock-row two"><button type="button" class="dock-button" disabled={!isComplete()} onClick={() => void copy(true)}><span>{t('Copy details')}</span></button><button type="button" class="dock-button primary" disabled={!isComplete()} onClick={() => void copy(false)}><span>{t('Copy summary')}</span><span aria-hidden="true">↗</span></button></div>
         </Show>
       </div>
       <nav class="bottom-nav" aria-label={t('Bill steps')}><button type="button" class={{ active: stage() === 'bill' }} aria-current={stage() === 'bill' ? 'step' : undefined} onClick={() => setStage('bill')}><span>01</span> {t('Bill')}</button><button type="button" class={{ active: stage() === 'people' }} aria-current={stage() === 'people' ? 'step' : undefined} onClick={() => setStage('people')}><span>02</span> {t('People')}</button><button type="button" class={{ active: stage() === 'split' }} aria-current={stage() === 'split' ? 'step' : undefined} onClick={() => setStage('split')}><span>03</span> {t('Split')}</button></nav>

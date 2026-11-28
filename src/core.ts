@@ -18,6 +18,8 @@ export interface SplitResult {
   totals: Record<string, number>;
   /** Each person's share of the item lines assigned to them. */
   consumption: Record<string, number>;
+  /** Each assigned item's cents per person, keyed by item id then person id. */
+  shares: Record<string, Record<string, number>>;
   /** Each person's share of the service charge, proportional to consumption. */
   service: Record<string, number>;
   unassigned: string[];
@@ -69,6 +71,7 @@ export function allocateProportional(amount: number, weights: number[]): number[
 export function splitBill(items: BillItem[], participants: Participant[], serviceCents = 0): SplitResult {
   const consumption: Record<string, number> = Object.fromEntries(participants.map(person => [person.id, 0]));
   const unassigned: string[] = [];
+  const itemShares: Record<string, Record<string, number>> = {};
   let subtotalCents = 0;
   for (const item of items) {
     if (!Number.isSafeInteger(item.quantity) || item.quantity < 1 || !Number.isSafeInteger(item.unitCents) || item.unitCents < 0) continue;
@@ -79,14 +82,19 @@ export function splitBill(items: BillItem[], participants: Participant[], servic
     if (selected.length === 0) { unassigned.push(item.id); continue; }
     const base = Math.floor(lineCents / selected.length);
     const remainder = lineCents % selected.length;
-    selected.forEach((person, index) => { consumption[person.id] += base + (index < remainder ? 1 : 0); });
+    itemShares[item.id] = {};
+    selected.forEach((person, index) => {
+      const share = base + (index < remainder ? 1 : 0);
+      itemShares[item.id][person.id] = share;
+      consumption[person.id] += share;
+    });
   }
   const service = Number.isSafeInteger(serviceCents) && serviceCents > 0 ? serviceCents : 0;
   const shares = allocateProportional(service, participants.map(person => consumption[person.id]));
   const serviceShare: Record<string, number> = Object.fromEntries(participants.map((person, index) => [person.id, shares[index]]));
   const totals: Record<string, number> = Object.fromEntries(participants.map(person => [person.id, consumption[person.id] + serviceShare[person.id]]));
   const allocated = shares.reduce((sum, share) => sum + share, 0);
-  return { totals, consumption, service: serviceShare, unassigned, subtotalCents, serviceCents: service, totalCents: subtotalCents + service, serviceUnallocated: service > 0 && allocated === 0 };
+  return { totals, consumption, shares: itemShares, service: serviceShare, unassigned, subtotalCents, serviceCents: service, totalCents: subtotalCents + service, serviceUnallocated: service > 0 && allocated === 0 };
 }
 
 const SERVICE_NAME = /\b(servi[cç]os?|servicio|service(\s+charge)?|taxa\s+de\s+servi[cç]o|gorjeta|propina|tip|gratuity)\b|\b10\s*%/i;
