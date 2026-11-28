@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { allocateProportional, isServiceName, splitBill, type BillItem } from './core';
+import { allocateProportional, isServiceName, percentOf, servicePercent, splitBill, type BillItem } from './core';
 
 const people = [{ id: 'ana', name: 'Ana' }, { id: 'bruno', name: 'Bruno' }, { id: 'carla', name: 'Carla' }];
 const item = (id: string, quantity: number, unitCents: number, assignedTo: string[]): BillItem => ({ id, name: id, quantity, unitCents, assignedTo });
@@ -70,5 +70,18 @@ describe('service names', () => {
   it('recognizes common receipt labels', () => {
     for (const name of ['Servico', 'Serviço', 'Taxa de serviço', 'SERVIÇO 10%', 'Service charge', 'Tip', 'Servicio', 'Propina', 'Gorjeta', '10%']) expect(isServiceName(name)).toBe(true);
     for (const name of ['Batata frita', 'Original 600ml', 'Tilápia', 'Heineken', 'Stripes']) expect(isServiceName(name)).toBe(false);
+  });
+});
+
+describe('service percentage', () => {
+  it('rounds half up to the cent and recovers the receipts\' 10%', () => {
+    expect(percentOf(8980, 10)).toBe(898);
+    expect(percentOf(17310, 10)).toBe(1731);
+    expect(percentOf(1005, 10)).toBe(101);
+    expect(percentOf(1004, 10)).toBe(100);
+    expect(percentOf(5000, 0)).toBe(0);
+    expect(servicePercent(898, 8980)).toBe(10);
+    expect(servicePercent(1731 + 898, 17310 + 8980)).toBe(10);
+    expect(servicePercent(100, 0)).toBe(0);
   });
 });

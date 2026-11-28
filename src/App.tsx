@@ -2,7 +2,7 @@ import { createEffect, createMemo, createSignal, For, Show, onSettled } from 'so
 import { Theme } from '@plunz/storybook';
 import { useLocale, type Preference } from './locale';
 import { detailedText, summaryText } from './summary';
-import { formatMoney, moneyFromDigits, splitBill, type BillItem, type Participant } from './core';
+import { DEFAULT_SERVICE_PERCENT, MAX_SERVICE_PERCENT, formatMoney, moneyFromDigits, percentOf, servicePercent, splitBill, type BillItem, type Participant } from './core';
 
 type Stage = 'bill' | 'people' | 'split';
 const STORAGE_KEY = 'plunz-split-draft-v1';
@@ -36,14 +36,16 @@ export default function App() {
   const [scanWarnings, setScanWarnings] = createSignal<string[]>([]);
   const [copyStatus, setCopyStatus] = createSignal('');
   const [storageAvailable, setStorageAvailable] = createSignal(true);
-  const [service, setService] = createSignal(0);
+  const [percent, setPercent] = createSignal(DEFAULT_SERVICE_PERCENT);
+  const subtotal = (rows: Array<{ quantity: number; unitCents: number }>) => rows.reduce((sum, item) => sum + item.quantity * item.unitCents, 0);
+  const service = createMemo(() => percentOf(subtotal(items()), percent()));
   const totals = createMemo(() => splitBill(items(), people(), service()));
   const isComplete = createMemo(() => items().length > 0 && people().length > 0 && totals().unassigned.length === 0 && !totals().serviceUnallocated);
 
   // The draft as last changed. A signal write shows on the next flush, so
   // every change is built from and saved through this copy, never from a
   // signal read right after writing it.
-  const draft: { items: BillItem[]; people: Participant[]; serviceCents: number } = { items: [], people: [], serviceCents: 0 };
+  const draft: { items: BillItem[]; people: Participant[]; servicePercent: number } = { items: [], people: [], servicePercent: DEFAULT_SERVICE_PERCENT };
   let loaded = false;
   // On touch screens the action dock hides while the keyboard is open so it
   // never covers the field being typed into.
@@ -101,10 +103,12 @@ export default function App() {
     try {
       const raw = localStorage.getItem(STORAGE_KEY);
       if (raw) {
-        const saved = JSON.parse(raw) as { items?: unknown; people?: unknown; serviceCents?: unknown; savedAt?: unknown };
+        const saved = JSON.parse(raw) as { items?: unknown; people?: unknown; servicePercent?: unknown; serviceCents?: unknown; savedAt?: unknown };
         if (typeof saved.savedAt === 'number' && Date.now() - saved.savedAt < 7 * 24 * 60 * 60 * 1000 && Array.isArray(saved.items) && Array.isArray(saved.people)) {
           setRows(saved.items.filter(isBillItem));
-          if (Number.isSafeInteger(saved.serviceCents) && Number(saved.serviceCents) >= 0) setServiceCents(Number(saved.serviceCents));
+          if (Number.isSafeInteger(saved.servicePercent) && Number(saved.servicePercent) >= 0 && Number(saved.servicePercent) <= MAX_SERVICE_PERCENT) setServicePercent(Number(saved.servicePercent));
+          // Drafts saved before the percentage kept the service as an amount.
+          else if (Number.isSafeInteger(saved.serviceCents)) setServicePercent(Math.min(MAX_SERVICE_PERCENT, servicePercent(Number(saved.serviceCents), subtotal(draft.items))));
           setParticipants(saved.people.filter(isParticipant).filter(person => person.name.trim()).map(person => person.autoName ? { ...person, name: t('Me') } : person));
         } else localStorage.removeItem(STORAGE_KEY);
       }
@@ -114,10 +118,8 @@ export default function App() {
   });
 
   const setRows = (next: BillItem[]) => { draft.items = next; setItems(next); };
-  const setServiceCents = (next: number) => { draft.serviceCents = next; setService(next); };
-  const updateService = (next: number) => { setServiceCents(next); persist(); };
-  // The 10% shortcut for bills entered by hand, rounded half up to the cent.
-  const tenPercent = () => updateService(Math.round(draft.items.reduce((sum, item) => sum + item.quantity * item.unitCents, 0) / 10));
+  const setServicePercent = (next: number) => { draft.servicePercent = next; setPercent(next); };
+  const updateServicePercent = (next: number) => { setServicePercent(next); persist(); };
   const setParticipants = (next: Participant[]) => { draft.people = next; setPeople(next); };
   const persist = () => {
     if (!loaded) return;
@@ -148,7 +150,7 @@ export default function App() {
   const toggleAll = (item: BillItem) => patchItem(item.id, { assignedTo: current(item).assignedTo.length === draft.people.length ? [] : draft.people.map(person => person.id) });
   const clear = () => {
     if (!confirm(t('Start a new bill? This will remove the current draft from this device.'))) return;
-    setRows([]); setServiceCents(0); setParticipants([selfParticipant()]); setScanNotice(false); setScanWarnings([]); setStage('bill');
+    setRows([]); setServicePercent(DEFAULT_SERVICE_PERCENT); setParticipants([selfParticipant()]); setScanNotice(false); setScanWarnings([]); setStage('bill');
     try { localStorage.removeItem(STORAGE_KEY); } catch { setStorageAvailable(false); }
   };
   const scan = async (file?: File) => {
@@ -166,16 +168,25 @@ export default function App() {
       if (!response.ok) throw new Error(data.error || 'Could not read this photo.');
       const valid = (data.items ?? []).filter(row => typeof row.name === 'string' && row.name.trim() && Number.isInteger(row.quantity) && row.quantity > 0 && Number.isInteger(row.unitCents) && row.unitCents >= 0);
       if (!valid.length) throw new Error('No items were found. Try a clearer photo or add them manually.');
-      // Each scanned receipt adds its own service charge, so two receipts for one table add up.
-      if (Number.isSafeInteger(data.serviceCents) && Number(data.serviceCents) > 0) setServiceCents(draft.serviceCents + Number(data.serviceCents));
+      // The printed service sets the percentage. Receipts already on the bill
+      // keep their service at the current percentage, so two receipts add up.
+      const scannedService = Number.isSafeInteger(data.serviceCents) ? Number(data.serviceCents) : 0;
+      const warnings = [...(data.warnings ?? [])];
+      if (scannedService > 0) {
+        const before = percentOf(subtotal(draft.items), draft.servicePercent);
+        const after = subtotal(draft.items) + subtotal(valid);
+        const next = Math.min(MAX_SERVICE_PERCENT, servicePercent(before + scannedService, after));
+        if (percentOf(after, next) !== before + scannedService) warnings.push('The printed service charge is not a whole percentage of the items. Check the percentage.');
+        setServicePercent(next);
+      }
       updateItems([...draft.items, ...valid.map(row => ({ ...row, name: row.name.trim(), id: newId(), assignedTo: [] }))]);
-      setScanNotice(true); setScanWarnings(data.warnings ?? []);
+      setScanNotice(true); setScanWarnings(warnings);
     } catch (error) { setScanError(error instanceof Error ? error.message : 'Could not read this photo.'); }
     finally { setScanBusy(false); }
   };
   const copy = async (detailed: boolean) => {
     if (!isComplete()) return;
-    const text = detailed ? detailedText(items(), people(), totals(), t) : summaryText(people(), totals(), t);
+    const text = detailed ? detailedText(items(), people(), totals(), t, percent()) : summaryText(people(), totals(), t, percent());
     try { await navigator.clipboard.writeText(text); setCopyStatus('Copied to clipboard.'); }
     catch { setCopyStatus('Copy is unavailable in this browser.'); }
   };
@@ -192,7 +203,7 @@ export default function App() {
         <div class="section-head"><div><p class="section-kicker">{t('STEP 01 / YOUR BILL')}</p><h2 id="bill-heading">{t('What’s on the bill?')}</h2></div></div>
         <Show when={scanError()}><p role="alert" class="alert">{t(scanError())}</p></Show>
         <div class="list-header"><h3>{t('Items')} <span>{items().length}</span></h3><span>{t('QUANTITY × UNIT PRICE')}</span></div>
-        <div class="service-row"><label for="service-charge"><span>{t('Service charge')}</span><small>{t('By what each person had')}</small></label><input id="service-charge" class="text-input" type="text" inputmode="numeric" value={moneyInput(service())} onInput={e => { const cents = moneyFromDigits(e.currentTarget.value); if (cents !== null) { e.currentTarget.value = moneyInput(cents); updateService(cents); } else e.currentTarget.value = moneyInput(draft.serviceCents); }} /><button type="button" class="secondary-button" aria-label={t('Set service to 10% of the items')} onClick={tenPercent}>10%</button></div>
+        <div class="service-row"><label for="service-percent"><span>{t('Service charge')}</span><small><b>{formatMoney(service())}</b> · {t('By what each person had')}</small></label><QuantityControl id="service-percent" value={percent()} min={0} max={MAX_SERVICE_PERCENT} suffix="%" onChange={updateServicePercent} increaseLabel={t('Increase service charge')} decreaseLabel={t('Decrease service charge')} /></div>
         <Show when={items().length === 0}><p class="subtle">{t('Scan a receipt or add items one by one with the buttons below.')}</p></Show>
         <Show when={scanNotice()}><p class="subtle">{t('Check names, quantities, and prices against your receipt. AI can make mistakes.')}</p></Show><For each={scanWarnings()}>{warning => <p class="warning">{t(warning)}</p>}</For>
         <For each={items()} keyed={item => item.id}>{(item, index) => <div class="item-card candidate-card"><div class="candidate-heading"><label class="candidate-name"><span class="sr-only">{t('Name')}</span><input id={`item-${item().id}`} class="text-input" type="text" maxlength="120" placeholder={t('e.g. Pizza')} value={item().name} onInput={e => patchItem(item().id, { name: e.currentTarget.value })} /></label></div><div class="item-fields candidate-fields"><div class="quantity-field"><label for={`item-qty-${item().id}`}>{t('Qty')}</label><QuantityControl id={`item-qty-${item().id}`} value={item().quantity} onChange={quantity => patchItem(item().id, { quantity })} increaseLabel={t('Increase quantity')} decreaseLabel={t('Decrease quantity')} /></div><label>{t('Unit price')}<input class="text-input" type="text" inputmode="numeric" value={moneyInput(item().unitCents)} onInput={e => { const cents = moneyFromDigits(e.currentTarget.value); if (cents !== null) { e.currentTarget.value = moneyInput(cents); patchItem(item().id, { unitCents: cents }); } else e.currentTarget.value = moneyInput(item().unitCents); }} /></label><button class="remove-icon" type="button" aria-label={`${t('Remove')} ${item().name || `${t('ITEM')} ${index() + 1}`}`} onClick={() => updateItems(draft.items.filter(row => row.id !== item().id))}><TrashIcon /></button></div></div>}</For>
@@ -247,12 +258,14 @@ function TrashIcon() {
   return <svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M10 11v6m4-6v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg>;
 }
 
-function QuantityControl(props: { id: string; value: number; onChange: (value: number) => void; increaseLabel: string; decreaseLabel: string }) {
-  const clamp = (value: number) => Math.max(1, Math.min(999, Math.trunc(value || 1)));
-  return <div class="quantity-control">
-    <button type="button" aria-label={props.decreaseLabel} disabled={props.value <= 1} onClick={() => props.onChange(clamp(props.value - 1))}>−</button>
-    <input id={props.id} class="text-input" type="number" inputmode="numeric" min="1" max="999" step="1" value={props.value} onChange={event => { const value = clamp(Number(event.currentTarget.value)); event.currentTarget.value = String(value); props.onChange(value); }} />
-    <button type="button" aria-label={props.increaseLabel} disabled={props.value >= 999} onClick={() => props.onChange(clamp(props.value + 1))}>+</button>
+function QuantityControl(props: { id: string; value: number; onChange: (value: number) => void; increaseLabel: string; decreaseLabel: string; min?: number; max?: number; suffix?: string }) {
+  const min = () => props.min ?? 1;
+  const max = () => props.max ?? 999;
+  const clamp = (value: number) => Math.max(min(), Math.min(max(), Number.isFinite(value) ? Math.trunc(value) : min()));
+  return <div class={["quantity-control", { "has-suffix": !!props.suffix }]}>
+    <button type="button" aria-label={props.decreaseLabel} disabled={props.value <= min()} onClick={() => props.onChange(clamp(props.value - 1))}>−</button>
+    <span class="quantity-value"><input id={props.id} class="text-input" type="number" inputmode="numeric" min={min()} max={max()} step="1" value={props.value} onChange={event => { const value = clamp(Number(event.currentTarget.value)); event.currentTarget.value = String(value); props.onChange(value); }} /><Show when={props.suffix}><span class="quantity-suffix" aria-hidden="true">{props.suffix}</span></Show></span>
+    <button type="button" aria-label={props.increaseLabel} disabled={props.value >= max()} onClick={() => props.onChange(clamp(props.value + 1))}>+</button>
   </div>;
 }
 

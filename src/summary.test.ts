@@ -13,9 +13,9 @@ const items: BillItem[] = [
 const result = splitBill(items, people, 1731);
 
 it('copies a summary with the total, the service and each person', () => {
-  expect(summaryText(people, result, t)).toBe([
+  expect(summaryText(people, result, t, 10)).toBe([
     'Split bill — 190.41',
-    'Service charge 17.31 split by what each person had',
+    'Service charge 10% 17.31 split by what each person had',
     '',
     'Me: 100.16',
     'Paulo: 90.25',
@@ -23,9 +23,9 @@ it('copies a summary with the total, the service and each person', () => {
 });
 
 it('copies each person item by item, adding up to their total', () => {
-  expect(detailedText(items, people, result, t)).toBe([
+  expect(detailedText(items, people, result, t, 10)).toBe([
     'Split bill — 190.41',
-    'Service charge 17.31 split by what each person had',
+    'Service charge 10% 17.31 split by what each person had',
     '',
     'Me — 100.16',
     '• ORIGINAL 600ML (2 × 15.90 ÷ 2): 15.90',

@@ -97,6 +97,19 @@ export function splitBill(items: BillItem[], participants: Participant[], servic
   return { totals, consumption, shares: itemShares, service: serviceShare, unassigned, subtotalCents, serviceCents: service, totalCents: subtotalCents + service, serviceUnallocated: service > 0 && allocated === 0 };
 }
 
+/** `percent` of `cents`, rounded half up to the cent. */
+export function percentOf(cents: number, percent: number): number {
+  return Math.floor((cents * percent + 50) / 100);
+}
+
+/** The whole percentage closest to `serviceCents` out of `subtotalCents`. */
+export function servicePercent(serviceCents: number, subtotalCents: number): number {
+  return subtotalCents > 0 ? Math.round(serviceCents * 100 / subtotalCents) : 0;
+}
+
+export const DEFAULT_SERVICE_PERCENT = 10;
+export const MAX_SERVICE_PERCENT = 30;
+
 const SERVICE_NAME = /\b(servi[cç]os?|servicio|service(\s+charge)?|taxa\s+de\s+servi[cç]o|gorjeta|propina|tip|gratuity)\b|\b10\s*%/i;
 
 /** Recognizes a receipt line that is a service charge rather than something consumed. */

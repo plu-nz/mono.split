@@ -51,12 +51,13 @@ export const translations: Record<string, readonly [string, string]> = {
   'Actions': ['Ações', 'Acciones'], 'Photo': ['Foto', 'Foto'], 'Gallery': ['Galeria', 'Galería'], 'Item': ['Item', 'Artículo'],
   'item': ['item', 'artículo'], 'items': ['itens', 'artículos'], 'person': ['pessoa', 'persona'], 'people': ['pessoas', 'personas'],
   'Scan a receipt or add items one by one with the buttons below.': ['Leia uma conta ou adicione os itens um a um com os botões abaixo.', 'Escanea una cuenta o añade los artículos uno a uno con los botones de abajo.'],
-  'Service charge': ['Taxa de serviço', 'Cargo por servicio'], 'By what each person had': ['Pelo consumo de cada um', 'Según el consumo de cada uno'], 'split by what each person had': ['dividida pelo consumo de cada um', 'dividido según el consumo de cada uno'],
-  'Set service to 10% of the items': ['Definir serviço como 10% dos itens', 'Fijar el servicio en el 10% de los artículos'], 'incl. service': ['c/ serviço', 'c/ servicio'], 'service': ['serviço', 'servicio'],
+  'Service charge': ['Taxa de serviço', 'Cargo por servicio'], 'By what each person had': ['Pelo consumo de cada um', 'Según el consumo de cada uno'], 'split by what each person had': ['dividida pelo consumo de cada um', 'dividido según el consumo de cada uno'], 'incl. service': ['c/ serviço', 'c/ servicio'], 'service': ['serviço', 'servicio'],
   'The items do not add up to the printed subtotal. Check for missing or misread lines.': ['Os itens não somam o subtotal impresso. Confira se falta ou se algum item foi lido errado.', 'Los artículos no suman el subtotal impreso. Revisa si falta alguno o se leyó mal.'],
   'The items and service do not add up to the printed total. Check the values.': ['Itens e serviço não somam o total impresso. Confira os valores.', 'Los artículos y el servicio no suman el total impreso. Revisa los valores.'],
   'The service charge is over 20% of the items. Check its value.': ['A taxa de serviço passa de 20% dos itens. Confira o valor.', 'El cargo por servicio supera el 20% de los artículos. Revisa su valor.'],
   'Copy summary': ['Copiar resumo', 'Copiar resumen'], 'Copy details': ['Copiar detalhado', 'Copiar detalle'],
+  'Increase service charge': ['Aumentar taxa de serviço', 'Aumentar cargo por servicio'], 'Decrease service charge': ['Diminuir taxa de serviço', 'Reducir cargo por servicio'],
+  'The printed service charge is not a whole percentage of the items. Check the percentage.': ['A taxa impressa não é um percentual inteiro dos itens. Confira o percentual.', 'El cargo impreso no es un porcentaje entero de los artículos. Revisa el porcentaje.'],
 };
 
 export function useLocale() {

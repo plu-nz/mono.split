@@ -3,20 +3,20 @@ import { formatMoney, type BillItem, type Participant, type SplitResult } from '
 type Translate = (english: string) => string;
 const nameOf = (person: Participant, t: Translate) => person.name.trim() || t('Person');
 
-function header(result: SplitResult, t: Translate): string[] {
+function header(result: SplitResult, t: Translate, percent?: number): string[] {
   return [
     `${t('Split bill')} — ${formatMoney(result.totalCents)}`,
-    ...(result.serviceCents > 0 ? [`${t('Service charge')} ${formatMoney(result.serviceCents)} ${t('split by what each person had')}`] : []),
+    ...(result.serviceCents > 0 ? [`${t('Service charge')}${percent ? ` ${percent}%` : ''} ${formatMoney(result.serviceCents)} ${t('split by what each person had')}`] : []),
   ];
 }
 
 /** The bill total, the service charge, and what each person pays. */
-export function summaryText(people: Participant[], result: SplitResult, t: Translate): string {
-  return [...header(result, t), '', ...people.map(person => `${nameOf(person, t)}: ${formatMoney(result.totals[person.id] ?? 0)}`)].join('\n');
+export function summaryText(people: Participant[], result: SplitResult, t: Translate, percent?: number): string {
+  return [...header(result, t, percent), '', ...people.map(person => `${nameOf(person, t)}: ${formatMoney(result.totals[person.id] ?? 0)}`)].join('\n');
 }
 
 /** Each person's items and shares, then their subtotal, service and total. */
-export function detailedText(items: BillItem[], people: Participant[], result: SplitResult, t: Translate): string {
+export function detailedText(items: BillItem[], people: Participant[], result: SplitResult, t: Translate, percent?: number): string {
   const blocks = people.map(person => {
     const lines = [`${nameOf(person, t)} — ${formatMoney(result.totals[person.id] ?? 0)}`];
     items.forEach((item, index) => {
@@ -33,5 +33,5 @@ export function detailedText(items: BillItem[], people: Participant[], result: S
     }
     return lines.join('\n');
   });
-  return [...header(result, t), '', blocks.join('\n\n')].join('\n');
+  return [...header(result, t, percent), '', blocks.join('\n\n')].join('\n');
 }
