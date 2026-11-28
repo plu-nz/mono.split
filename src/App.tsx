@@ -161,8 +161,8 @@ export default function App() {
     <div class={["bottom-dock", { typing: typing() }]}>
       <div class="action-bar" role="region" aria-label={t('Actions')}>
         <Show when={stage() === 'bill'}>
-          <Show when={scanBusy()} fallback={<p class="dock-note">{t('Your photo is sent to Google Gemini for scanning. Google may use it to improve its products.')}</p>}><div class="dock-note scan-loading" role="status" aria-live="polite"><span class="scan-spinner" aria-hidden="true"/><span>{t('Reading receipt…')}</span></div></Show>
-          <div class="dock-row three">{photoInput('Take photo', 'environment')}{photoInput('Choose from gallery')}<button type="button" class="dock-button primary" aria-label={t('Add an item')} onClick={addItem}><span aria-hidden="true">+</span><span>{t('Item')}</span></button></div>
+          <Show when={scanBusy()}><div class="dock-note scan-loading" role="status" aria-live="polite"><span class="scan-spinner" aria-hidden="true"/><span>{t('Reading receipt…')}</span></div></Show>
+          <div class="dock-row three">{photoInput('Choose from gallery')}{photoInput('Take photo', 'environment')}<button type="button" class="dock-button primary" aria-label={t('Add an item')} onClick={addItem}><span aria-hidden="true">+</span><span>{t('Item')}</span></button></div>
         </Show>
         <Show when={stage() === 'people'}><div class="dock-row"><button type="button" class="dock-button primary" onClick={addPerson}><span aria-hidden="true">+</span><span>{t('Add a person')}</span></button></div></Show>
         <Show when={stage() === 'split'}>
