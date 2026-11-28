@@ -1,7 +1,9 @@
-import { parseMoney } from './core';
+import { isServiceName, parseMoney } from './core';
 
 export interface ScanCandidate { name: string; quantity: number; unitCents: number }
-export interface ScanResult { items: ScanCandidate[]; warnings: string[] }
+export interface ScanResult { items: ScanCandidate[]; serviceCents: number; warnings: string[] }
+
+const optionalMoney = (value: unknown): number | null => typeof value === 'string' || typeof value === 'number' ? parseMoney(String(value)) : null;
 
 export function parseScanAnswer(answer: string): ScanResult {
   const text = answer.trim().replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, '');
@@ -12,6 +14,7 @@ export function parseScanAnswer(answer: string): ScanResult {
   if (!parsed || typeof parsed !== 'object' || !('items' in parsed) || !Array.isArray(parsed.items)) throw new Error('Invalid receipt data');
   const warnings: string[] = [];
   const items: ScanCandidate[] = [];
+  let movedServiceCents = 0;
   for (const [index, raw] of parsed.items.slice(0, 100).entries()) {
     if (!raw || typeof raw !== 'object') { warnings.push(`Line ${index + 1} needs manual review.`); continue; }
     const line = raw as Record<string, unknown>;
@@ -22,11 +25,22 @@ export function parseScanAnswer(answer: string): ScanResult {
       warnings.push(`Line ${index + 1} could not be read reliably.`);
       continue;
     }
+    // A service line that slipped into the items is moved to the service charge.
+    if (isServiceName(name)) { movedServiceCents += quantity * unitCents; continue; }
     items.push({ name, quantity, unitCents });
   }
   if (parsed.items.length > 100) warnings.push('Only the first 100 lines were read.');
   if (items.length === 0) warnings.push('No reliable items found. Enter the bill manually or try another image.');
-  return { items, warnings };
+  const fields = parsed as Record<string, unknown>;
+  const reportedService = optionalMoney(fields.serviceCharge);
+  const serviceCents = reportedService !== null && reportedService > 0 ? reportedService : movedServiceCents;
+  const itemsCents = items.reduce((sum, item) => sum + item.quantity * item.unitCents, 0);
+  const subtotal = optionalMoney(fields.subtotal);
+  const total = optionalMoney(fields.total);
+  if (subtotal !== null && subtotal > 0 && subtotal !== itemsCents) warnings.push('The items do not add up to the printed subtotal. Check for missing or misread lines.');
+  if (total !== null && total > 0 && total !== itemsCents + serviceCents) warnings.push('The items and service do not add up to the printed total. Check the values.');
+  if (serviceCents > 0 && itemsCents > 0 && serviceCents * 5 > itemsCents) warnings.push('The service charge is over 20% of the items. Check its value.');
+  return { items, serviceCents, warnings };
 }
 
 export function imageMime(bytes: Uint8Array): 'image/jpeg' | 'image/png' | 'image/webp' | null {

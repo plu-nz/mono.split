@@ -56,10 +56,10 @@ app.post('/api/scan', async c => {
       signal: AbortSignal.timeout(30000),
       body: JSON.stringify({
         contents: [{ parts: [
-          { text: 'Read this restaurant bill or receipt. Extract purchased line items and separately charged service or tax. Return each name, quantity and unit price. Use the line total divided by quantity when only the line total is shown. Do not invent missing values. Omit totals, subtotals, payments, card details and personal data. Use decimal point for unitPrice.' },
+          { text: 'Read this restaurant bill or receipt. In items, list only what was consumed: each name, quantity and unit price. Use the line total divided by quantity when only the line total is shown. Do not put the service charge in items: report it in serviceCharge. The service charge may be labeled Serviço, Servico, Taxa de serviço, Gorjeta, 10%, Service charge, Tip, Gratuity, Servicio or Propina. Report the printed subtotal and total when shown. Use empty strings for values that are not printed. Do not invent missing values. Omit payments, card details and personal data. Use a decimal point in all amounts. If the photo shows more than one receipt, read only the one fully in view.' },
           { inlineData: { mimeType: mime, data: btoa(binary) } },
         ] }],
-        generationConfig: { temperature: 0, maxOutputTokens: 4096, responseMimeType: 'application/json', responseSchema: { type: 'OBJECT', properties: { items: { type: 'ARRAY', items: { type: 'OBJECT', properties: { name: { type: 'STRING' }, quantity: { type: 'INTEGER' }, unitPrice: { type: 'STRING' } }, required: ['name', 'quantity', 'unitPrice'] } } }, required: ['items'] } },
+        generationConfig: { temperature: 0, maxOutputTokens: 4096, responseMimeType: 'application/json', responseSchema: { type: 'OBJECT', properties: { items: { type: 'ARRAY', items: { type: 'OBJECT', properties: { name: { type: 'STRING' }, quantity: { type: 'INTEGER' }, unitPrice: { type: 'STRING' } }, required: ['name', 'quantity', 'unitPrice'] } }, serviceCharge: { type: 'STRING' }, subtotal: { type: 'STRING' }, total: { type: 'STRING' } }, required: ['items', 'serviceCharge', 'subtotal', 'total'] } },
       }),
     });
     if (response.status === 429) return c.json({ error: 'Receipt scanning is busy or its free quota is exhausted. Try again later or enter items manually.' }, 429, { 'Cache-Control': 'no-store' });

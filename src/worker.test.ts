@@ -14,7 +14,7 @@ it('sends the receipt to Gemini and validates its response', async () => {
   const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify({ candidates: [{ finishReason: 'STOP', content: { parts: [{ text: '{"items":[{"name":"Tea","quantity":2,"unitPrice":"3.50"}]}' }] } }] })));
   vi.stubGlobal('fetch', fetchMock);
   const response = await run();
-  expect(await response.json()).toEqual({ items: [{ name: 'Tea', quantity: 2, unitCents: 350 }], warnings: [] });
+  expect(await response.json()).toEqual({ items: [{ name: 'Tea', quantity: 2, unitCents: 350 }], serviceCents: 0, warnings: [] });
   const [url, options] = fetchMock.mock.calls[0];
   expect(url).toContain('gemini-3.1-flash-lite:generateContent');
   expect(options.headers['x-goog-api-key']).toBe('test-key');
