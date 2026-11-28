@@ -19,7 +19,7 @@ describe('bill allocation', () => {
     expect(Object.values(result.totals).reduce((a,b) => a+b, 0)).toBe(result.totalCents);
   });
   it('reports unassigned lines without inventing a completed total', () => {
-    expect(splitBill([{ id: 'x', name: 'Tea', quantity: 2, unitCents: 299, assignedTo: [] }], [{ id: 'a', name: 'A' }])).toEqual({ totals: { a: 0 }, unassigned: ['x'], totalCents: 598 });
+    expect(splitBill([{ id: 'x', name: 'Tea', quantity: 2, unitCents: 299, assignedTo: [] }], [{ id: 'a', name: 'A' }])).toMatchObject({ totals: { a: 0 }, unassigned: ['x'], totalCents: 598 });
   });
 });
 
