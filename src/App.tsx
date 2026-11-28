@@ -68,12 +68,33 @@ export default function App() {
   });
 
   onSettled(() => {
+    // Android can close the keyboard (back arrow) while the field keeps focus,
+    // so the dock hides only while a text field is focused AND the visible
+    // viewport is clearly shorter than the tallest one seen in this orientation.
     const coarse = matchMedia('(pointer: coarse)');
-    const onFocusIn = (event: FocusEvent) => setTyping(coarse.matches && isTextField(event.target as Element));
-    const onFocusOut = () => setTyping(false);
-    document.addEventListener('focusin', onFocusIn);
-    document.addEventListener('focusout', onFocusOut);
-    return () => { document.removeEventListener('focusin', onFocusIn); document.removeEventListener('focusout', onFocusOut); };
+    const viewport = window.visualViewport;
+    let fullHeight = 0;
+    const update = () => {
+      // Pinch zoom also shrinks the visual viewport; scale undoes it.
+      const visible = viewport ? viewport.height * (viewport.scale || 1) : window.innerHeight;
+      fullHeight = Math.max(fullHeight, window.innerHeight);
+      const keyboardOpen = !viewport || visible < fullHeight - 150;
+      setTyping(coarse.matches && isTextField(document.activeElement) && keyboardOpen);
+    };
+    const onOrientation = () => { fullHeight = 0; update(); };
+    // focusout fires before the next field takes focus; wait for it to settle.
+    const onFocusChange = () => queueMicrotask(update);
+    document.addEventListener('focusin', onFocusChange);
+    document.addEventListener('focusout', onFocusChange);
+    viewport?.addEventListener('resize', update);
+    window.addEventListener('orientationchange', onOrientation);
+    update();
+    return () => {
+      document.removeEventListener('focusin', onFocusChange);
+      document.removeEventListener('focusout', onFocusChange);
+      viewport?.removeEventListener('resize', update);
+      window.removeEventListener('orientationchange', onOrientation);
+    };
   });
 
   onSettled(() => {
