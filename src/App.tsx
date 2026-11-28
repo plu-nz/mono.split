@@ -35,13 +35,14 @@ export default function App() {
   const [scanWarnings, setScanWarnings] = createSignal<string[]>([]);
   const [copyStatus, setCopyStatus] = createSignal('');
   const [storageAvailable, setStorageAvailable] = createSignal(true);
-  const totals = createMemo(() => splitBill(items(), people()));
-  const isComplete = createMemo(() => items().length > 0 && people().length > 0 && totals().unassigned.length === 0);
+  const [service, setService] = createSignal(0);
+  const totals = createMemo(() => splitBill(items(), people(), service()));
+  const isComplete = createMemo(() => items().length > 0 && people().length > 0 && totals().unassigned.length === 0 && !totals().serviceUnallocated);
 
   // The draft as last changed. A signal write shows on the next flush, so
   // every change is built from and saved through this copy, never from a
   // signal read right after writing it.
-  const draft: { items: BillItem[]; people: Participant[] } = { items: [], people: [] };
+  const draft: { items: BillItem[]; people: Participant[]; serviceCents: number } = { items: [], people: [], serviceCents: 0 };
   let loaded = false;
   // On touch screens the action dock hides while the keyboard is open so it
   // never covers the field being typed into.
@@ -68,9 +69,10 @@ export default function App() {
     try {
       const raw = localStorage.getItem(STORAGE_KEY);
       if (raw) {
-        const saved = JSON.parse(raw) as { items?: unknown; people?: unknown; savedAt?: unknown };
+        const saved = JSON.parse(raw) as { items?: unknown; people?: unknown; serviceCents?: unknown; savedAt?: unknown };
         if (typeof saved.savedAt === 'number' && Date.now() - saved.savedAt < 7 * 24 * 60 * 60 * 1000 && Array.isArray(saved.items) && Array.isArray(saved.people)) {
           setRows(saved.items.filter(isBillItem));
+          if (Number.isSafeInteger(saved.serviceCents) && Number(saved.serviceCents) >= 0) setServiceCents(Number(saved.serviceCents));
           setParticipants(saved.people.filter(isParticipant).filter(person => person.name.trim()).map(person => person.autoName ? { ...person, name: t('Me') } : person));
         } else localStorage.removeItem(STORAGE_KEY);
       }
@@ -80,6 +82,10 @@ export default function App() {
   });
 
   const setRows = (next: BillItem[]) => { draft.items = next; setItems(next); };
+  const setServiceCents = (next: number) => { draft.serviceCents = next; setService(next); };
+  const updateService = (next: number) => { setServiceCents(next); persist(); };
+  // The 10% shortcut for bills entered by hand, rounded half up to the cent.
+  const tenPercent = () => updateService(Math.round(draft.items.reduce((sum, item) => sum + item.quantity * item.unitCents, 0) / 10));
   const setParticipants = (next: Participant[]) => { draft.people = next; setPeople(next); };
   const persist = () => {
     if (!loaded) return;
@@ -110,7 +116,7 @@ export default function App() {
   const toggleAll = (item: BillItem) => patchItem(item.id, { assignedTo: current(item).assignedTo.length === draft.people.length ? [] : draft.people.map(person => person.id) });
   const clear = () => {
     if (!confirm(t('Start a new bill? This will remove the current draft from this device.'))) return;
-    setRows([]); setParticipants([selfParticipant()]); setScanNotice(false); setScanWarnings([]); setStage('bill');
+    setRows([]); setServiceCents(0); setParticipants([selfParticipant()]); setScanNotice(false); setScanWarnings([]); setStage('bill');
     try { localStorage.removeItem(STORAGE_KEY); } catch { setStorageAvailable(false); }
   };
   const scan = async (file?: File) => {
@@ -124,10 +130,12 @@ export default function App() {
       if (photo.size > 4 * 1024 * 1024) throw new Error('This photo is too large after preparation. Try a smaller image.');
       const form = new FormData(); form.append('image', photo);
       const response = await fetch('/api/scan', { method: 'POST', body: form });
-      const data = await response.json() as { items?: Array<{ name: string; quantity: number; unitCents: number }>; warnings?: string[]; error?: string };
+      const data = await response.json() as { items?: Array<{ name: string; quantity: number; unitCents: number }>; serviceCents?: number; warnings?: string[]; error?: string };
       if (!response.ok) throw new Error(data.error || 'Could not read this photo.');
       const valid = (data.items ?? []).filter(row => typeof row.name === 'string' && row.name.trim() && Number.isInteger(row.quantity) && row.quantity > 0 && Number.isInteger(row.unitCents) && row.unitCents >= 0);
       if (!valid.length) throw new Error('No items were found. Try a clearer photo or add them manually.');
+      // Each scanned receipt adds its own service charge, so two receipts for one table add up.
+      if (Number.isSafeInteger(data.serviceCents) && Number(data.serviceCents) > 0) setServiceCents(draft.serviceCents + Number(data.serviceCents));
       updateItems([...draft.items, ...valid.map(row => ({ ...row, name: row.name.trim(), id: newId(), assignedTo: [] }))]);
       setScanNotice(true); setScanWarnings(data.warnings ?? []);
     } catch (error) { setScanError(error instanceof Error ? error.message : 'Could not read this photo.'); }
@@ -135,7 +143,7 @@ export default function App() {
   };
   const copy = async () => {
     if (!isComplete()) return;
-    const lines = [`${t('Split bill')} — ${formatMoney(totals().totalCents)}`, '', ...people().map(person => `${person.name.trim() || t('Person')}: ${formatMoney(totals().totals[person.id] ?? 0)}`)];
+    const lines = [`${t('Split bill')} — ${formatMoney(totals().totalCents)}`, ...(totals().serviceCents > 0 ? [`${t('Service charge')} ${formatMoney(totals().serviceCents)} ${t('split by what each person had')}`] : []), '', ...people().map(person => `${person.name.trim() || t('Person')}: ${formatMoney(totals().totals[person.id] ?? 0)}`)];
     try { await navigator.clipboard.writeText(lines.join('\n')); setCopyStatus('Copied to clipboard.'); }
     catch { setCopyStatus('Copy is unavailable in this browser.'); }
   };
@@ -146,12 +154,13 @@ export default function App() {
     <a class="skip-link" href="#main">{t('Skip to content')}</a>
     <header class="topbar"><a href="https://www.plu.nz/" class="brand" aria-label={t('PLUNZ home')}><svg class="brand-mark" viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" fill="#0f0f0f"/><path d="M32 6 21 23h8v9h6v-9h8Z" fill="#FAB387"/><path d="m32 58 11-17h-8v-9h-6v9h-8Z" fill="#89b4fa"/><path d="M6 32 23 21v8h9v6h-9v8Z" fill="#a6e3a1"/><path d="m58 32-17 11v-8h-9v-6h9v-8Z" fill="#f38ba8"/></svg><span>PLUNZ<span class="brand-dot">.</span></span></a><span class="product-tag">SPLIT / 01</span>
       <div class="header-actions"><label class="icon-button language-button" title={t('Language')}><GlobeIcon /><select aria-label={t('Language')} value={preference()} onChange={event => changeLanguage(event.currentTarget.value as Preference)}><option value="system">{t('System language')}</option><option value="en">English</option><option value="pt">Português</option><option value="es">Español</option></select></label><button type="button" class="icon-button text-icon-button" onClick={clear}><NewBillIcon /><span>{t('New bill')}</span></button></div></header>
-    <div class="bill-summary" role="status" aria-live="off"><span>{t('Bill total')}</span><strong>{formatMoney(totals().totalCents)}</strong><span class="bill-counts">{items().length} {t(items().length === 1 ? 'item' : 'items')} · {people().length} {t(people().length === 1 ? 'person' : 'people')}</span></div>
+    <div class="bill-summary" role="status" aria-live="off"><span>{t('Bill total')}</span><strong>{formatMoney(totals().totalCents)}</strong><span class="bill-meta"><span class="bill-counts">{items().length} {t(items().length === 1 ? 'item' : 'items')} · {people().length} {t(people().length === 1 ? 'person' : 'people')}</span><Show when={service() > 0}><span class="bill-service">{t('incl. service')} {formatMoney(service())}</span></Show></span></div>
     <main id="main" class="main-content">
       <Show when={stage() === 'bill'}><section class="workspace" aria-labelledby="bill-heading">
         <div class="section-head"><div><p class="section-kicker">{t('STEP 01 / YOUR BILL')}</p><h2 id="bill-heading">{t('What’s on the bill?')}</h2></div></div>
         <Show when={scanError()}><p role="alert" class="alert">{t(scanError())}</p></Show>
         <div class="list-header"><h3>{t('Items')} <span>{items().length}</span></h3><span>{t('QUANTITY × UNIT PRICE')}</span></div>
+        <div class="service-row"><label for="service-charge"><span>{t('Service charge')}</span><small>{t('By what each person had')}</small></label><input id="service-charge" class="text-input" type="text" inputmode="numeric" value={moneyInput(service())} onInput={e => { const cents = moneyFromDigits(e.currentTarget.value); if (cents !== null) { e.currentTarget.value = moneyInput(cents); updateService(cents); } else e.currentTarget.value = moneyInput(draft.serviceCents); }} /><button type="button" class="secondary-button" aria-label={t('Set service to 10% of the items')} onClick={tenPercent}>10%</button></div>
         <Show when={items().length === 0}><p class="subtle">{t('Scan a receipt or add items one by one with the buttons below.')}</p></Show>
         <Show when={scanNotice()}><p class="subtle">{t('Check names, quantities, and prices against your receipt. AI can make mistakes.')}</p></Show><For each={scanWarnings()}>{warning => <p class="warning">{t(warning)}</p>}</For>
         <For each={items()} keyed={item => item.id}>{(item, index) => <div class="item-card candidate-card"><div class="candidate-heading"><label class="candidate-name"><span class="sr-only">{t('Name')}</span><input id={`item-${item().id}`} class="text-input" type="text" maxlength="120" placeholder={t('e.g. Pizza')} value={item().name} onInput={e => patchItem(item().id, { name: e.currentTarget.value })} /></label></div><div class="item-fields candidate-fields"><div class="quantity-field"><label for={`item-qty-${item().id}`}>{t('Qty')}</label><QuantityControl id={`item-qty-${item().id}`} value={item().quantity} onChange={quantity => patchItem(item().id, { quantity })} increaseLabel={t('Increase quantity')} decreaseLabel={t('Decrease quantity')} /></div><label>{t('Unit price')}<input class="text-input" type="text" inputmode="numeric" value={moneyInput(item().unitCents)} onInput={e => { const cents = moneyFromDigits(e.currentTarget.value); if (cents !== null) { e.currentTarget.value = moneyInput(cents); patchItem(item().id, { unitCents: cents }); } else e.currentTarget.value = moneyInput(item().unitCents); }} /></label><button class="remove-icon" type="button" aria-label={`${t('Remove')} ${item().name || `${t('ITEM')} ${index() + 1}`}`} onClick={() => updateItems(draft.items.filter(row => row.id !== item().id))}><TrashIcon /></button></div></div>}</For>
@@ -159,7 +168,7 @@ export default function App() {
 
       <Show when={stage() === 'people'}><section class="workspace" aria-labelledby="people-heading"><div class="section-head"><div><p class="section-kicker">{t('STEP 02 / THE TABLE')}</p><h2 id="people-heading">{t('Who’s sharing?')}</h2></div></div><p class="subtle">{t('Add each person who owes part of the bill. Names stay on this device.')}</p><For each={people()} keyed={person => person.id}>{(person, index) => <div class="person-row"><span class="person-number">{String(index()+1).padStart(2,'0')}</span><label class="sr-only" for={`person-${person().id}`}>{t('Person')} {index()+1} {t('Name')}</label><input id={`person-${person().id}`} class="text-input" type="text" maxlength="60" placeholder={`${t('Person')} ${index()+1}`} value={person().name} enterkeyhint="next" onInput={e => patchPerson(person().id, e.currentTarget.value)} onBlur={() => { if (!draft.people.find(row => row.id === person().id)?.name.trim()) removePerson(person().id); }} onKeyDown={e => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); addPerson(); } }} /><button class="remove-icon" type="button" aria-label={`${t('Remove')} ${person().name || `${t('Person')} ${index()+1}`}`} onClick={() => removePerson(person().id)}><TrashIcon /></button></div>}</For></section></Show>
 
-      <Show when={stage() === 'split'}><section class="workspace" aria-labelledby="split-heading"><div class="section-head"><div><p class="section-kicker">{t('STEP 03 / THE SPLIT')}</p><h2 id="split-heading">{t('Who had what?')}</h2></div></div><p class="subtle">{t('Choose everyone who shared each item. Use “Everyone” for a common item.')}</p><For each={items()}>{(item, index) => <div class="assignment-card"><div class="assignment-head"><div><span class="item-index">{t('ITEM')} {String(index()+1).padStart(2,'0')}</span><h3>{item.name || `${t('ITEM')} ${index()+1}`}</h3><p>{item.quantity} × {formatMoney(item.unitCents)} <b>{formatMoney(item.quantity * item.unitCents)}</b></p></div><button type="button" class="everyone-button" aria-pressed={item.assignedTo.length === people().length ? "true" : "false"} onClick={() => toggleAll(item)}>{t('Everyone')}</button></div><div class="person-chips"><For each={people()}>{person => <button type="button" class={["person-chip", { selected: item.assignedTo.includes(person.id) }]} aria-pressed={item.assignedTo.includes(person.id) ? "true" : "false"} onClick={() => toggle(item, person.id)}><span aria-hidden="true">{item.assignedTo.includes(person.id) ? '✓' : '+'}</span>{person.name.trim() || t('Unnamed')}</button>}</For></div></div>}</For><div class="result-panel"><div class="result-title"><span>{t('THE RESULT')}</span></div><For each={people()}>{person => <div class="result-person"><span>{person.name.trim() || t('Unnamed')}</span><strong>{formatMoney(totals().totals[person.id] ?? 0)}</strong></div>}</For><Show when={isComplete()}><p class="reconciled">✓ {t('Every cent is accounted for.')}</p></Show></div></section></Show>
+      <Show when={stage() === 'split'}><section class="workspace" aria-labelledby="split-heading"><div class="section-head"><div><p class="section-kicker">{t('STEP 03 / THE SPLIT')}</p><h2 id="split-heading">{t('Who had what?')}</h2></div></div><p class="subtle">{t('Choose everyone who shared each item. Use “Everyone” for a common item.')}</p><For each={items()}>{(item, index) => <div class="assignment-card"><div class="assignment-head"><div><span class="item-index">{t('ITEM')} {String(index()+1).padStart(2,'0')}</span><h3>{item.name || `${t('ITEM')} ${index()+1}`}</h3><p>{item.quantity} × {formatMoney(item.unitCents)} <b>{formatMoney(item.quantity * item.unitCents)}</b></p></div><button type="button" class="everyone-button" aria-pressed={item.assignedTo.length === people().length ? "true" : "false"} onClick={() => toggleAll(item)}>{t('Everyone')}</button></div><div class="person-chips"><For each={people()}>{person => <button type="button" class={["person-chip", { selected: item.assignedTo.includes(person.id) }]} aria-pressed={item.assignedTo.includes(person.id) ? "true" : "false"} onClick={() => toggle(item, person.id)}><span aria-hidden="true">{item.assignedTo.includes(person.id) ? '✓' : '+'}</span>{person.name.trim() || t('Unnamed')}</button>}</For></div></div>}</For><div class="result-panel"><div class="result-title"><span>{t('THE RESULT')}</span></div><For each={people()}>{person => <div class="result-person"><span>{person.name.trim() || t('Unnamed')}<Show when={totals().serviceCents > 0}><small class="result-breakdown">{formatMoney(totals().consumption[person.id] ?? 0)} + {formatMoney(totals().service[person.id] ?? 0)} {t('service')}</small></Show></span><strong>{formatMoney(totals().totals[person.id] ?? 0)}</strong></div>}</For><Show when={isComplete()}><p class="reconciled">✓ {t('Every cent is accounted for.')}</p></Show></div></section></Show>
       <Show when={!storageAvailable()}><div class="footer-note"><p role="status">{t('This browser could not save your draft. Keep this page open until you finish.')}</p></div></Show>
 
     </main>
