@@ -123,3 +123,7 @@
 .service-row .secondary-button{min-height:44px;padding:0}
 .result-person>span{display:grid;gap:2px}
 .result-breakdown{font-size:11px;color:var(--soft)}
+.main-content{padding-bottom:calc(var(--dock-height,210px) + 16px)}
+.result-total{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:14px;color:var(--muted);font-size:13px}
+.result-total .reconciled{margin:0}
+.result-total strong{color:var(--green);font-size:20px;letter-spacing:-.04em}
