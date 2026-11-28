@@ -213,12 +213,20 @@ export default function App() {
         <Show when={stage() === 'people'}><div class="dock-row"><button type="button" class="dock-button primary" onClick={addPerson}><span aria-hidden="true">+</span><span>{t('Add a person')}</span></button></div></Show>
         <Show when={stage() === 'split'}>
           <p class={["dock-note", { incomplete: !isComplete() }]} role="status">{isComplete() ? t(copyStatus()) : `${totals().unassigned.length} ${totals().unassigned.length === 1 ? t('item still needs') : t('items still need')} ${t('a person. Assign every item to finish the split.')}`}</p>
-          <div class="dock-row two"><button type="button" class="dock-button" disabled={!isComplete()} onClick={() => void copy(true)}><span>{t('Copy details')}</span></button><button type="button" class="dock-button primary" disabled={!isComplete()} onClick={() => void copy(false)}><span>{t('Copy summary')}</span><span aria-hidden="true">↗</span></button></div>
+          <div class="dock-row two"><button type="button" class="dock-button" disabled={!isComplete()} onClick={() => void copy(true)}><ListIcon /><span>{t('Copy details')}</span></button><button type="button" class="dock-button primary" disabled={!isComplete()} onClick={() => void copy(false)}><CopyIcon /><span>{t('Copy summary')}</span></button></div>
         </Show>
       </div>
       <nav class="bottom-nav" aria-label={t('Bill steps')}><button type="button" class={{ active: stage() === 'bill' }} aria-current={stage() === 'bill' ? 'step' : undefined} onClick={() => setStage('bill')}><span>01</span> {t('Bill')}</button><button type="button" class={{ active: stage() === 'people' }} aria-current={stage() === 'people' ? 'step' : undefined} onClick={() => setStage('people')}><span>02</span> {t('People')}</button><button type="button" class={{ active: stage() === 'split' }} aria-current={stage() === 'split' ? 'step' : undefined} onClick={() => setStage('split')}><span>03</span> {t('Split')}</button></nav>
     </div>
   </Theme>;
+}
+
+function ListIcon() {
+  return <svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01"/></svg>;
+}
+
+function CopyIcon() {
+  return <svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="11" height="11"/><path d="M5 15H4V4h11v1"/></svg>;
 }
 
 function GlobeIcon() {
