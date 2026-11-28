@@ -4,7 +4,7 @@
 
 The interface supports English, Portuguese, and Spanish. It follows the browser language by default, falls back to English, and shares a manually selected language with PLUNZ web apps on `plu.nz` in the same browser.
 
-A receipt photo can be scanned with Google Gemini. Google may use photos submitted on the free tier to improve its products. The model returns **suggestions only**: review and correct every name, quantity, and price before splitting the bill. Manual entry works without AI. The bill and participant names are stored only in this browser for up to seven days; a resized photo is sent to Google Gemini for a requested scan and is not stored by Split. There are no accounts, payments, restaurant integrations, or shared bill links.
+A receipt photo can be scanned with Google Gemini. Google may use photos submitted on the free tier to improve its products. A service charge is read separately from the items and split in proportion to what each person had, so everyone pays the same rate; the 10% shortcut fills it for bills entered by hand. The model returns **suggestions only**: review and correct every name, quantity, and price before splitting the bill. Manual entry works without AI. The bill and participant names are stored only in this browser for up to seven days; a resized photo is sent to Google Gemini for a requested scan and is not stored by Split. There are no accounts, payments, restaurant integrations, or shared bill links.
 
 ## Stack and cost
 
@@ -46,4 +46,4 @@ pnpm exec wrangler deploy --dry-run
 pnpm exec wrangler deploy
 ```
 
-Check `/api/healthz`, the app, manifest and icon URLs, home-screen installation, offline manual splitting, a real scan while online, an uneven split, and mobile/keyboard behavior after deployment. Configure the `GEMINI_API_KEY` Worker secret with a Gemini API key from a free-tier Google AI Studio project before deploying; do not enable billing if scans must remain free. See the [source index](src/README.md) and [public assets index](public/README.md).
+Check `/api/healthz`, the app, manifest and icon URLs, home-screen installation, offline manual splitting, a real scan while online, an uneven split, and mobile/keyboard behavior after deployment. Configure the `GEMINI_API_KEY` Worker secret with a Gemini API key from a free-tier Google AI Studio project before deploying; do not enable billing if scans must remain free. See the [source index](src/README.md), [public assets index](public/README.md), and [scan evaluation](eval/README.md) for checking receipt reading against real photos.

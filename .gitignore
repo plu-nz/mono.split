@@ -3,3 +3,6 @@ dist/
 .wrangler/
 .env*
 !.env.example
+
+# Private receipt photos used by eval/scan.mjs
+eval/receipts/

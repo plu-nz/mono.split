@@ -8,6 +8,7 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "test": "vitest run",
+    "eval:scan": "node eval/scan.mjs",
     "deploy": "pnpm run build && wrangler deploy"
   },
   "dependencies": {
