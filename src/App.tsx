@@ -1,4 +1,4 @@
-import { createMemo, createSignal, For, Show, onSettled } from 'solid-js';
+import { createEffect, createMemo, createSignal, For, Show, onSettled } from 'solid-js';
 import { Theme } from '@plunz/storybook';
 import { useLocale, type Preference } from './locale';
 import { formatMoney, moneyFromDigits, splitBill, type BillItem, type Participant } from './core';
@@ -49,6 +49,12 @@ export default function App() {
   const isTextField = (el: Element | null) => el instanceof HTMLInputElement && el.type !== 'file' && el.type !== 'checkbox';
   const focusField = (id: string) => { const field = document.getElementById(id); field?.scrollIntoView({ block: 'center' }); field?.focus(); };
 
+  // Keep an untouched default "Me" in the current interface language.
+  createEffect(() => t('Me'), me => {
+    if (!loaded || !draft.people.some(person => person.autoName && person.name !== me)) return;
+    updatePeople(draft.people.map(person => person.autoName ? { ...person, name: me } : person));
+  });
+
   onSettled(() => {
     const coarse = matchMedia('(pointer: coarse)');
     const onFocusIn = (event: FocusEvent) => setTyping(coarse.matches && isTextField(event.target as Element));
@@ -65,11 +71,11 @@ export default function App() {
         const saved = JSON.parse(raw) as { items?: unknown; people?: unknown; savedAt?: unknown };
         if (typeof saved.savedAt === 'number' && Date.now() - saved.savedAt < 7 * 24 * 60 * 60 * 1000 && Array.isArray(saved.items) && Array.isArray(saved.people)) {
           setRows(saved.items.filter(isBillItem));
-          setParticipants(saved.people.filter(isParticipant).filter(person => person.name.trim()));
+          setParticipants(saved.people.filter(isParticipant).filter(person => person.name.trim()).map(person => person.autoName ? { ...person, name: t('Me') } : person));
         } else localStorage.removeItem(STORAGE_KEY);
       }
     } catch { setStorageAvailable(false); }
-    if (draft.people.length === 0) setParticipants([{ id: newId(), name: t('Me') }]);
+    if (draft.people.length === 0) setParticipants([selfParticipant()]);
     loaded = true;
   });
 
@@ -83,7 +89,9 @@ export default function App() {
   const updateItems = (next: BillItem[]) => { setRows(next); persist(); };
   const updatePeople = (next: Participant[]) => { setParticipants(next); persist(); };
   const patchItem = (id: string, patch: Partial<BillItem>) => updateItems(draft.items.map(item => item.id === id ? { ...item, ...patch } : item));
-  const patchPerson = (id: string, name: string) => updatePeople(draft.people.map(person => person.id === id ? { ...person, name } : person));
+  // Any edit makes the name the user's own, so it is never translated again.
+  const patchPerson = (id: string, name: string) => updatePeople(draft.people.map(person => person.id === id ? { id, name } : person));
+  const selfParticipant = (): Participant => ({ id: newId(), name: t('Me'), autoName: true });
   const addItem = () => {
     const id = newId();
     updateItems([...draft.items, { id, name: '', quantity: 1, unitCents: 0, assignedTo: [] }]);
@@ -102,7 +110,7 @@ export default function App() {
   const toggleAll = (item: BillItem) => patchItem(item.id, { assignedTo: current(item).assignedTo.length === draft.people.length ? [] : draft.people.map(person => person.id) });
   const clear = () => {
     if (!confirm(t('Start a new bill? This will remove the current draft from this device.'))) return;
-    setRows([]); setParticipants([{ id: newId(), name: t('Me') }]); setScanNotice(false); setScanWarnings([]); setStage('bill');
+    setRows([]); setParticipants([selfParticipant()]); setScanNotice(false); setScanWarnings([]); setStage('bill');
     try { localStorage.removeItem(STORAGE_KEY); } catch { setStorageAvailable(false); }
   };
   const scan = async (file?: File) => {

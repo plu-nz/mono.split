@@ -9,6 +9,8 @@ export interface BillItem {
 export interface Participant {
   id: string;
   name: string;
+  /** The default "Me" name, translated with the interface until the user edits it. */
+  autoName?: boolean;
 }
 
 export interface SplitResult {
