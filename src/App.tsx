@@ -43,7 +43,6 @@ export default function App() {
   // signal read right after writing it.
   const draft: { items: BillItem[]; people: Participant[] } = { items: [], people: [] };
   let loaded = false;
-  let menu: HTMLDetailsElement | undefined;
   // On touch screens the action dock hides while the keyboard is open so it
   // never covers the field being typed into.
   const [typing, setTyping] = createSignal(false);
@@ -54,11 +53,9 @@ export default function App() {
     const coarse = matchMedia('(pointer: coarse)');
     const onFocusIn = (event: FocusEvent) => setTyping(coarse.matches && isTextField(event.target as Element));
     const onFocusOut = () => setTyping(false);
-    const onPointerDown = (event: PointerEvent) => { if (menu?.open && !menu.contains(event.target as Node)) menu.open = false; };
     document.addEventListener('focusin', onFocusIn);
     document.addEventListener('focusout', onFocusOut);
-    document.addEventListener('pointerdown', onPointerDown);
-    return () => { document.removeEventListener('focusin', onFocusIn); document.removeEventListener('focusout', onFocusOut); document.removeEventListener('pointerdown', onPointerDown); };
+    return () => { document.removeEventListener('focusin', onFocusIn); document.removeEventListener('focusout', onFocusOut); };
   });
 
   onSettled(() => {
@@ -140,7 +137,7 @@ export default function App() {
   return <Theme class="app-shell" accent="green" shape="square">
     <a class="skip-link" href="#main">{t('Skip to content')}</a>
     <header class="topbar"><a href="https://www.plu.nz/" class="brand" aria-label={t('PLUNZ home')}><svg class="brand-mark" viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" fill="#0f0f0f"/><path d="M32 6 21 23h8v9h6v-9h8Z" fill="#FAB387"/><path d="m32 58 11-17h-8v-9h-6v9h-8Z" fill="#89b4fa"/><path d="M6 32 23 21v8h9v6h-9v8Z" fill="#a6e3a1"/><path d="m58 32-17 11v-8h-9v-6h9v-8Z" fill="#f38ba8"/></svg><span>PLUNZ<span class="brand-dot">.</span></span></a><span class="product-tag">SPLIT / 01</span>
-      <details class="app-menu" ref={el => (menu = el)}><summary aria-label={t('More options')}><span aria-hidden="true">⋯</span></summary><div class="app-menu-panel"><label class="language-control"><span>{t('Language')}</span><select value={preference()} onChange={event => changeLanguage(event.currentTarget.value as Preference)}><option value="system">{t('System language')}</option><option value="en">English</option><option value="pt">Português</option><option value="es">Español</option></select></label><button type="button" class="secondary-button new-bill-button" onClick={() => { if (menu) menu.open = false; clear(); }}>{t('New bill')}</button></div></details></header>
+      <div class="header-actions"><label class="icon-button language-button" title={t('Language')}><GlobeIcon /><select aria-label={t('Language')} value={preference()} onChange={event => changeLanguage(event.currentTarget.value as Preference)}><option value="system">{t('System language')}</option><option value="en">English</option><option value="pt">Português</option><option value="es">Español</option></select></label><button type="button" class="icon-button" aria-label={t('New bill')} title={t('New bill')} onClick={clear}><NewBillIcon /></button></div></header>
     <div class="bill-summary" role="status" aria-live="off"><span>{t('Bill total')}</span><strong>{formatMoney(totals().totalCents)}</strong><span class="bill-counts">{items().length} {t(items().length === 1 ? 'item' : 'items')} · {people().length} {t(people().length === 1 ? 'person' : 'people')}</span></div>
     <main id="main" class="main-content">
       <Show when={stage() === 'bill'}><section class="workspace" aria-labelledby="bill-heading">
@@ -173,6 +170,14 @@ export default function App() {
       <nav class="bottom-nav" aria-label={t('Bill steps')}><button type="button" class={{ active: stage() === 'bill' }} aria-current={stage() === 'bill' ? 'step' : undefined} onClick={() => setStage('bill')}><span>01</span> {t('Bill')}</button><button type="button" class={{ active: stage() === 'people' }} aria-current={stage() === 'people' ? 'step' : undefined} onClick={() => setStage('people')}><span>02</span> {t('People')}</button><button type="button" class={{ active: stage() === 'split' }} aria-current={stage() === 'split' ? 'step' : undefined} onClick={() => setStage('split')}><span>03</span> {t('Split')}</button></nav>
     </div>
   </Theme>;
+}
+
+function GlobeIcon() {
+  return <svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.6 3.7 5.6 3.7 9s-1.2 6.4-3.7 9c-2.5-2.6-3.7-5.6-3.7-9S9.5 5.6 12 3Z"/></svg>;
+}
+
+function NewBillIcon() {
+  return <svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H6v18h12V7Z"/><path d="M14 3v4h4M12 11v6M9 14h6"/></svg>;
 }
 
 function CameraIcon(props: { gallery?: boolean }) {

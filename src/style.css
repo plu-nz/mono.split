@@ -83,16 +83,11 @@
 
 /* Thumb-zone layout: read-only summary on top, actions docked above the step navigation. */
 .topbar{position:relative}
-.app-menu{position:relative}
-.app-menu>summary{list-style:none;display:grid;place-items:center;width:44px;height:44px;border:1px solid var(--line);background:var(--surface);color:var(--text);font-size:22px;line-height:1;cursor:pointer}
-.app-menu>summary::-webkit-details-marker{display:none}
-.app-menu>summary:focus-visible{outline:2px solid var(--blue);outline-offset:3px}
-.app-menu[open]>summary{border-color:var(--blue)}
-.app-menu-panel{position:absolute;right:0;top:calc(100% + 6px);z-index:40;display:grid;gap:10px;min-width:220px;padding:12px;background:var(--surface);border:1px solid var(--line)}
-.app-menu-panel .language-control{display:grid;gap:6px}
-.app-menu-panel .language-control span{position:static;width:auto;height:auto;overflow:visible;clip:auto}
-.app-menu-panel .language-control select{max-width:none;width:100%}
-.app-menu-panel .new-bill-button{width:100%}
+.header-actions{display:flex;gap:8px}
+.icon-button{position:relative;display:grid;place-items:center;width:44px;height:44px;padding:0;border:1px solid var(--line);background:var(--surface);color:var(--text);cursor:pointer}
+.icon-button:hover{border-color:var(--blue)}
+.language-button select{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer;font-size:16px}
+.language-button:focus-within{outline:2px solid var(--blue);outline-offset:3px}
 .bill-summary{position:sticky;top:0;z-index:20;display:flex;align-items:baseline;gap:10px;padding:10px max(16px,calc((100vw - 752px)/2));background:var(--bg);border-bottom:1px solid var(--line);color:var(--muted);font-size:12px}
 .bill-summary strong{color:var(--green);font-size:22px;letter-spacing:-.04em}
 .bill-counts{margin-left:auto;color:var(--soft);white-space:nowrap}
