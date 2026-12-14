@@ -4,4 +4,4 @@
 
 The repository needs a `CLOUDFLARE_API_TOKEN` Actions secret with permission to deploy Workers to the PLUNZ Cloudflare account and manage its route. The shared workflow uses the `production` environment; configure any desired protection rules there. Both reusable workflow references are pinned to a reviewed commit; update them deliberately after validating a new shared version.
 
-See the [GitHub configuration index](../README.md).
+See the [repository README](../../README.md).
